@@ -1,309 +1,202 @@
-'use client';
-// src/components/Sidebar.tsx
 import { useState, useRef, useEffect } from 'react';
-import Link from 'next/link';
-import Image from 'next/image';
-import { useRouter } from 'next/navigation';
-import { useAppStore } from '@/store/useAppStore';
+import { useAuth } from '../context/AuthContext';
+import { useTheme } from '../context/ThemeContext';
+import type { Dataset, Folder } from '../types';
+import { CDOT } from '../utils/chartHelpers';
 
-const NAV = [
-  {
-    href: '/dashboard', label: 'Dashboard',
-    icon: (
-      <svg className="w-[14px] h-[14px] flex-shrink-0 opacity-70" viewBox="0 0 16 16" fill="currentColor">
-        <rect x="1" y="1" width="6" height="6" rx="1"/><rect x="9" y="1" width="6" height="6" rx="1"/>
-        <rect x="1" y="9" width="6" height="6" rx="1"/><rect x="9" y="9" width="6" height="6" rx="1"/>
-      </svg>
-    ),
-  },
-  {
-    href: '/charts', label: 'My Charts',
-    icon: (
-      <svg className="w-[14px] h-[14px] flex-shrink-0 opacity-70" viewBox="0 0 16 16" fill="currentColor">
-        <rect x="1" y="9" width="3" height="6" rx="1"/><rect x="6" y="5" width="3" height="10" rx="1"/>
-        <rect x="11" y="1" width="3" height="14" rx="1"/>
-      </svg>
-    ),
-  },
-  {
-    href: '/reports', label: 'Reports',
-    icon: (
-      <svg className="w-[14px] h-[14px] flex-shrink-0 opacity-70" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round">
-        <path d="M3 2h7l3 3v9a1 1 0 01-1 1H3a1 1 0 01-1-1V3a1 1 0 011-1z"/>
-        <path d="M10 2v3h3"/><line x1="4" y1="7" x2="10" y2="7"/><line x1="4" y1="10" x2="10" y2="10"/>
-      </svg>
-    ),
-  },
-];
+type Page = 'dashboard' | 'mycharts' | 'reports' | 'trash' | 'profile';
 
-interface SidebarProps { currentPath: string; }
+interface SidebarProps {
+  page: Page;
+  setPage: (p: Page) => void;
+  datasets: Dataset[];
+  folders: Folder[];
+  trashCount: number;
+  onUpload: () => void;
+  onJumpTo: (id: number, folderId: number | null) => void;
+}
 
-export default function Sidebar({ currentPath }: SidebarProps) {
-  const router = useRouter();
-  const { user, datasets, dark, toggleDark, sidebarOpen, toggleSidebar, logout } = useAppStore();
+export default function Sidebar({
+  page, setPage, datasets, folders, trashCount, onUpload, onJumpTo
+}: SidebarProps) {
+  const { user, logout } = useAuth();
+  const { dark, toggle } = useTheme();
+  const [collapsed, setCollapsed] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const profileRef = useRef<HTMLDivElement>(null);
 
-  // Close profile menu on outside click
   useEffect(() => {
-    function handler(e: MouseEvent) {
+    function handleClickOutside(e: MouseEvent) {
       if (profileRef.current && !profileRef.current.contains(e.target as Node)) {
         setProfileOpen(false);
       }
     }
-    document.addEventListener('mousedown', handler);
-    return () => document.removeEventListener('mousedown', handler);
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
-  const initial = user?.name?.charAt(0).toUpperCase() ?? 'S';
-  const trashCount = 0; // managed per-page
+  const navBtn = (id: Page, label: string, icon: React.ReactNode) => (
+    <button
+      onClick={() => setPage(id)}
+      title={collapsed ? label : undefined}
+      className={`flex items-center gap-2.5 w-full text-left rounded-md text-xs font-semibold transition-all
+        ${page === id
+          ? 'bg-red-50 text-red-600 dark:bg-red-900/20 dark:text-red-400'
+          : 'text-gray-500 hover:bg-gray-100 hover:text-gray-900 dark:text-gray-400 dark:hover:bg-gray-700 dark:hover:text-gray-100'
+        }
+        ${collapsed ? 'justify-center px-0 py-2' : 'px-2.5 py-1.5'}`}
+    >
+      <span className="w-4 h-4 flex-shrink-0 opacity-80">{icon}</span>
+      {!collapsed && <span>{label}</span>}
+    </button>
+  );
 
-  const isActive = (href: string) => currentPath === href || currentPath.startsWith(href + '/');
+  const initial = (user?.name ?? 'S').charAt(0).toUpperCase();
 
   return (
     <aside
-      className="flex flex-col flex-shrink-0 border-r overflow-hidden transition-all duration-300"
-      style={{
-        width: sidebarOpen ? '252px' : '52px',
-        background: 'var(--bg)',
-        borderColor: 'var(--bdr)',
-        boxShadow: '2px 0 12px rgba(0,0,0,.06)',
-      }}
+      className={`flex flex-col flex-shrink-0 bg-white dark:bg-gray-900 border-r border-gray-200 dark:border-gray-700
+        transition-all duration-300 z-20 shadow-sm relative overflow-visible
+        ${collapsed ? 'w-[4.5rem]' : 'w-64'}`}
+      style={{ height: '100vh' }}
     >
-      {/* Logo + Toggle */}
-      <div className="flex items-center gap-2.5 border-b flex-shrink-0 px-3.5 py-3" style={{ borderColor: 'var(--bdr)' }}>
-        <div className="w-7 h-7 flex-shrink-0">
-          <Image src="/logo.png" alt="DataVault" width={28} height={28} className="object-contain" />
-        </div>
-        {sidebarOpen && (
+      {/* Logo — no background box, just the image */}
+      <div className={`flex items-center border-b border-gray-200 dark:border-gray-700 flex-shrink-0 h-12
+        ${collapsed ? 'justify-center px-2' : 'px-4 gap-2.5'}`}>
+        {/* Logo image — no background wrapper */}
+        <img
+          src="/logo.png"
+          alt="DataVault"
+          className="h-7 w-auto flex-shrink-0 object-contain"
+          onError={e => {
+            (e.target as HTMLImageElement).style.display = 'none';
+            const span = document.createElement('span');
+            span.className = 'w-7 h-7 bg-red-600 rounded-md flex items-center justify-center text-white text-xs font-bold flex-shrink-0';
+            span.textContent = 'D';
+            (e.target as HTMLImageElement).parentElement?.prepend(span);
+          }}
+        />
+        {!collapsed && (
           <div className="flex-1 min-w-0">
-            <div className="text-sm font-bold truncate" style={{ color: 'var(--t1)' }}>DataVault</div>
-            <div className="text-[9px]" style={{ color: 'var(--t3)' }}>PRU Life UK</div>
+            <div className="text-xs font-bold text-gray-900 dark:text-gray-100">DataVault</div>
+            <div className="text-[9px] text-gray-400">PRU Life UK</div>
           </div>
         )}
         <button
-          onClick={toggleSidebar}
-          className="w-7 h-7 flex items-center justify-center rounded-md border flex-shrink-0 transition-colors"
-          style={{ borderColor: 'var(--bdr)', background: 'transparent', color: 'var(--t3)', marginLeft: sidebarOpen ? 'auto' : '0' }}
+          onClick={() => setCollapsed(c => !c)}
+          title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+          className="w-6 h-6 flex items-center justify-center rounded border border-gray-200 dark:border-gray-600 hover:bg-gray-100 dark:hover:bg-gray-700 flex-shrink-0 transition-colors ml-auto"
         >
-          <svg viewBox="0 0 18 18" fill="none" className="w-4 h-4">
+          <svg viewBox="0 0 18 18" className="w-3.5 h-3.5 text-gray-400" fill="none">
             <rect x="1" y="1" width="16" height="16" rx="3" stroke="currentColor" strokeWidth="1.5"/>
             <line x1="6" y1="1" x2="6" y2="17" stroke="currentColor" strokeWidth="1.5"/>
+            {collapsed
+              ? <path d="M10 6l3 3-3 3" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
+              : <path d="M13 6l-3 3 3 3" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
+            }
           </svg>
         </button>
       </div>
 
       {/* Nav */}
-      <nav className="px-2 pt-2.5 flex-shrink-0">
-        {sidebarOpen && (
-          <div className="text-[9px] font-bold uppercase tracking-widest px-2 mb-1" style={{ color: 'var(--t3)' }}>Menu</div>
-        )}
-        {NAV.map(({ href, label, icon }) => (
-          <Link
-            key={href}
-            href={href}
-            className="flex items-center gap-2.5 px-2.5 py-[7px] rounded-md mb-0.5 text-xs font-semibold transition-all"
-            style={{
-              color: isActive(href) ? '#DC2626' : 'var(--t2)',
-              background: isActive(href) ? 'rgba(220,38,38,.1)' : 'transparent',
-              justifyContent: sidebarOpen ? 'flex-start' : 'center',
-            }}
-          >
-            {icon}
-            {sidebarOpen && <span>{label}</span>}
-          </Link>
-        ))}
+      <nav className="pt-2.5 pb-1 flex-shrink-0 px-2">
+        {!collapsed && <div className="text-[9px] font-bold text-gray-400 uppercase tracking-widest px-2 mb-1">Menu</div>}
+        {navBtn('dashboard', 'Dashboard', <svg viewBox="0 0 16 16" fill="currentColor"><rect x="1" y="1" width="6" height="6" rx="1"/><rect x="9" y="1" width="6" height="6" rx="1"/><rect x="1" y="9" width="6" height="6" rx="1"/><rect x="9" y="9" width="6" height="6" rx="1"/></svg>)}
+        {navBtn('mycharts', 'My Charts', <svg viewBox="0 0 16 16" fill="currentColor"><rect x="1" y="9" width="3" height="6" rx="1"/><rect x="6" y="5" width="3" height="10" rx="1"/><rect x="11" y="1" width="3" height="14" rx="1"/></svg>)}
+        {navBtn('reports', 'Reports', <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round"><path d="M3 2h7l3 3v9a1 1 0 01-1 1H3a1 1 0 01-1-1V3a1 1 0 011-1z"/><path d="M10 2v3h3"/><line x1="4" y1="7" x2="10" y2="7"/><line x1="4" y1="10" x2="10" y2="10"/></svg>)}
       </nav>
 
-      {/* Datasets section */}
-      <div className="flex-1 flex flex-col overflow-hidden border-t mt-1.5" style={{ borderColor: 'var(--bdr)' }}>
-        <div
-          className="flex items-center flex-shrink-0 px-3.5 py-2.5"
-          style={{ justifyContent: sidebarOpen ? 'space-between' : 'center' }}
-        >
-          {sidebarOpen && (
-            <span className="text-[10px] font-bold uppercase tracking-wider" style={{ color: 'var(--t1)' }}>
-              Datasets <span style={{ color: 'var(--t3)', fontWeight: 400 }}>({datasets.length})</span>
-            </span>
-          )}
-          <button
-            onClick={() => router.push('/charts?upload=1')}
-            className="w-6 h-6 rounded-md flex items-center justify-center text-white font-light text-base flex-shrink-0"
-            style={{ background: '#DC2626', border: 'none', cursor: 'pointer', lineHeight: 1 }}
-            title="Upload new dataset"
-          >
-            +
-          </button>
+      {/* Datasets */}
+      <div className="flex flex-col flex-1 overflow-hidden border-t border-gray-200 dark:border-gray-700 mt-1.5">
+        <div className={`flex items-center justify-between py-2 flex-shrink-0 ${collapsed ? 'justify-center px-2' : 'px-3.5'}`}>
+          {!collapsed && <span className="text-[10px] font-bold text-gray-700 dark:text-gray-300 uppercase tracking-widest">Datasets ({datasets.length})</span>}
+          <button onClick={onUpload} title="Upload dataset" className="w-6 h-6 bg-red-600 hover:bg-red-700 rounded-md text-white flex items-center justify-center text-base leading-none font-light flex-shrink-0 transition-colors">+</button>
         </div>
-        {sidebarOpen && (
-          <div className="flex-1 overflow-y-auto px-2 pb-2">
-            {datasets.length === 0 ? (
-              <div className="text-xs text-center py-4 px-2 leading-relaxed" style={{ color: 'var(--t3)' }}>
-                No datasets yet.<br />Click + to upload a file.
-              </div>
-            ) : (
-              datasets.slice(0, 20).map((ds) => (
-                <Link
-                  key={ds.id}
-                  href={`/charts?highlight=${ds.id}`}
-                  className="flex items-center gap-2 px-2 py-1.5 rounded-md mb-0.5 group"
-                  style={{ transition: 'background .12s' }}
-                  onMouseEnter={(e) => (e.currentTarget.style.background = 'var(--bg3)')}
-                  onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
-                >
-                  <span className="w-1.5 h-1.5 rounded-full flex-shrink-0" style={{ background: '#DC2626' }} />
+        {!collapsed && (
+          <div className="flex-1 overflow-y-auto px-2 pb-1">
+            {datasets.length === 0
+              ? <p className="text-[11px] text-gray-400 text-center py-3 leading-relaxed">No datasets yet.<br/>Click + to upload.</p>
+              : datasets.map(d => (
+                <div key={d.id} onClick={() => onJumpTo(d.id, d.folder_id)}
+                  className="flex items-center gap-1.5 px-2 py-1.5 rounded-md cursor-pointer hover:bg-gray-100 dark:hover:bg-gray-700 mb-0.5">
+                  <span className="w-1.5 h-1.5 rounded-full flex-shrink-0" style={{ background: CDOT[d.color] || '#DC2626' }} />
                   <div className="flex-1 min-w-0">
-                    <div className="text-[11px] font-medium truncate" style={{ color: 'var(--t1)' }}>{ds.name}</div>
-                    <div className="text-[9px]" style={{ color: 'var(--t3)' }}>{ds.rowCount} rows · {ds.chartType}</div>
+                    <div className="text-[11px] font-medium text-gray-900 dark:text-gray-100 truncate">{d.name}</div>
+                    <div className="text-[9px] text-gray-400">{d.row_count} rows · {d.chart_type}</div>
                   </div>
-                </Link>
+                </div>
               ))
-            )}
+            }
           </div>
         )}
       </div>
 
-      {/* Others section */}
-      <div className="flex-shrink-0 border-t" style={{ borderColor: 'var(--bdr)' }}>
-        {sidebarOpen && (
-          <div className="px-3.5 py-1.5">
-            <span className="text-[9px] font-bold uppercase tracking-wider" style={{ color: 'var(--t3)' }}>Others</span>
-          </div>
-        )}
-
-        {/* Trash */}
-        <Link
-          href="/trash"
-          className="flex items-center gap-2.5 px-2.5 py-2 text-xs font-semibold transition-colors"
-          style={{
-            color: 'var(--t2)',
-            justifyContent: sidebarOpen ? 'flex-start' : 'center',
-          }}
-          onMouseEnter={(e) => (e.currentTarget.style.background = 'var(--bg3)')}
-          onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
-        >
-          <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round">
+      {/* Others */}
+      <div className="border-t border-gray-200 dark:border-gray-700 flex-shrink-0 px-2">
+        {!collapsed && <div className="px-1.5 pt-2 pb-0.5 text-[9px] font-bold text-gray-400 uppercase tracking-widest">Others</div>}
+        <button onClick={() => setPage('trash')} title={collapsed ? 'Trash bin' : undefined}
+          className={`flex items-center gap-2 w-full text-[11px] text-gray-500 hover:text-gray-900 dark:hover:text-gray-100 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-md transition-colors mt-1
+            ${collapsed ? 'justify-center py-2 px-0' : 'px-2 py-1.5'}`}>
+          <svg className="w-4 h-4 flex-shrink-0" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round">
             <path d="M2 4h12M6 4V2h4v2M5 4v9a1 1 0 001 1h4a1 1 0 001-1V4"/>
           </svg>
-          {sidebarOpen && <span>Trash bin</span>}
-        </Link>
+          {!collapsed && <span>Trash bin {trashCount > 0 && <span className="ml-1 bg-red-100 text-red-600 text-[9px] font-bold px-1.5 py-0.5 rounded-full">{trashCount}</span>}</span>}
+        </button>
 
-        {/* Dark / Natural Mode */}
-        <button
-          onClick={toggleDark}
-          className="flex items-center gap-2.5 px-2.5 py-2 text-xs font-semibold w-full transition-colors"
-          style={{
-            color: 'var(--t2)',
-            background: 'transparent',
-            border: 'none',
-            cursor: 'pointer',
-            fontFamily: 'inherit',
-            justifyContent: sidebarOpen ? 'flex-start' : 'center',
-          }}
-          onMouseEnter={(e) => (e.currentTarget.style.background = 'var(--bg3)')}
-          onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
-        >
-          {dark ? (
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-              <path d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z"/>
-            </svg>
-          ) : (
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-              <circle cx="12" cy="12" r="5"/>
-              <line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/>
-              <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/>
-              <line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/>
-              <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/>
-            </svg>
-          )}
-          {sidebarOpen && <span>{dark ? 'Dark mode' : 'Natural mode'}</span>}
-          {sidebarOpen && (
-            <div
-              className="ml-auto w-7 h-3.5 rounded-full relative flex-shrink-0"
-              style={{ background: dark ? '#DC2626' : 'var(--bdr2)', transition: 'background .2s' }}
-            >
-              <div
-                className="absolute top-0.5 w-2.5 h-2.5 rounded-full bg-white"
-                style={{ left: dark ? '13px' : '2px', transition: 'left .2s' }}
-              />
-            </div>
+        <button onClick={toggle} title={collapsed ? (dark ? 'Light mode' : 'Dark mode') : undefined}
+          className={`flex items-center gap-2 w-full text-[11px] font-medium text-gray-600 dark:text-gray-300 hover:text-gray-900 dark:hover:text-gray-100 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-md transition-colors mb-1
+            ${collapsed ? 'justify-center py-2 px-0' : 'px-2 py-2'}`}>
+          <svg className="w-4 h-4 flex-shrink-0" viewBox="0 0 16 16" fill="currentColor">
+            {dark
+              ? <path d="M14 10.5a6 6 0 01-8.5-8.5A7 7 0 1014 10.5z"/>
+              : <><circle cx="8" cy="8" r="3"/><line x1="8" y1="1" x2="8" y2="3" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/><line x1="8" y1="13" x2="8" y2="15" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/><line x1="1" y1="8" x2="3" y2="8" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/><line x1="13" y1="8" x2="15" y2="8" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/></>
+            }
+          </svg>
+          {!collapsed && (
+            <>
+              <span className="flex-1">{dark ? 'Dark' : 'Natural'}</span>
+              <div className={`w-7 h-4 rounded-full relative transition-colors ${dark ? 'bg-red-600' : 'bg-gray-300'}`}>
+                <div className={`absolute top-0.5 w-3 h-3 bg-white rounded-full shadow transition-all ${dark ? 'left-3.5' : 'left-0.5'}`} />
+              </div>
+            </>
           )}
         </button>
       </div>
 
       {/* Profile */}
-      <div ref={profileRef} className="relative border-t flex-shrink-0" style={{ borderColor: 'var(--bdr)' }}>
-        {/* Popup menu */}
+      <div ref={profileRef} className="relative border-t border-gray-200 dark:border-gray-700 flex-shrink-0">
         {profileOpen && (
-          <div
-            className="absolute left-2 right-2 rounded-xl border overflow-hidden z-50"
-            style={{
-              bottom: 'calc(100% + 6px)',
-              background: 'var(--bg)',
-              borderColor: 'var(--bdr2)',
-              boxShadow: '0 8px 24px rgba(0,0,0,.12)',
-            }}
-          >
-            <button
-              className="flex items-center gap-2.5 w-full px-3.5 py-2.5 text-xs font-semibold transition-colors text-left"
-              style={{ color: 'var(--t2)', background: 'transparent', border: 'none', cursor: 'pointer', fontFamily: 'inherit' }}
-              onMouseEnter={(e) => (e.currentTarget.style.background = 'var(--bg3)')}
-              onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
-              onClick={() => { setProfileOpen(false); router.push('/profile'); }}
-            >
-              <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round">
-                <circle cx="8" cy="5" r="3"/><path d="M2 13c0-3.3 2.7-6 6-6s6 2.7 6 6"/>
-              </svg>
+          <div className="absolute bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-600 rounded-xl shadow-xl overflow-hidden z-50"
+            style={collapsed
+              ? { left: '4.8rem', bottom: '0.5rem', width: '170px' }
+              : { left: '8px', right: '8px', bottom: '100%', marginBottom: '6px' }
+            }>
+            <div className="px-3.5 py-2 border-b border-gray-100 dark:border-gray-700">
+              <div className="text-xs font-bold text-gray-900 dark:text-gray-100 truncate">{user?.name}</div>
+              <div className="text-[10px] text-gray-400">{user?.role || 'Staff'}</div>
+            </div>
+            <button onClick={() => { setProfileOpen(false); setPage('profile'); }}
+              className="flex items-center gap-2.5 w-full px-3.5 py-2.5 text-xs font-semibold text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors">
+              <svg className="w-3.5 h-3.5" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round"><circle cx="8" cy="5" r="3"/><path d="M2 13c0-3.3 2.7-6 6-6s6 2.7 6 6"/></svg>
               Profile Settings
             </button>
-            <button
-              className="flex items-center gap-2.5 w-full px-3.5 py-2.5 text-xs font-semibold border-t transition-colors text-left"
-              style={{ color: '#DC2626', background: 'transparent', border: 'none', borderTop: '1px solid var(--bdr)', cursor: 'pointer', fontFamily: 'inherit' }}
-              onMouseEnter={(e) => (e.currentTarget.style.background = 'rgba(220,38,38,.06)')}
-              onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
-              onClick={() => { logout(); router.replace('/auth'); }}
-            >
-              <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M6 2H3a1 1 0 00-1 1v10a1 1 0 001 1h3M11 11l3-3-3-3M14 8H6"/>
-              </svg>
+            <button onClick={() => { setProfileOpen(false); logout(); }}
+              className="flex items-center gap-2.5 w-full px-3.5 py-2.5 text-xs font-semibold text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors">
+              <svg className="w-3.5 h-3.5" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round"><path d="M6 2H3a1 1 0 00-1 1v10a1 1 0 001 1h3M11 11l3-3-3-3M14 8H6"/></svg>
               Logout
             </button>
           </div>
         )}
-
-        {/* Profile button */}
-        <button
-          className="flex items-center gap-2 px-3 py-2.5 w-full transition-colors"
-          style={{
-            background: 'transparent',
-            border: 'none',
-            cursor: 'pointer',
-            fontFamily: 'inherit',
-            justifyContent: sidebarOpen ? 'flex-start' : 'center',
-          }}
-          onMouseEnter={(e) => (e.currentTarget.style.background = 'var(--bg3)')}
-          onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
-          onClick={() => setProfileOpen(!profileOpen)}
-        >
-          <div
-            className="w-7 h-7 rounded-lg flex items-center justify-center text-xs font-bold text-white flex-shrink-0"
-            style={{ background: '#DC2626' }}
-          >
-            {initial}
-          </div>
-          {sidebarOpen && (
+        <button onClick={() => setProfileOpen(p => !p)}
+          className={`flex items-center gap-2 w-full py-2.5 hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors ${collapsed ? 'justify-center px-0' : 'px-3.5'}`}>
+          <div className="w-7 h-7 bg-red-600 rounded-lg flex items-center justify-center text-white text-xs font-bold flex-shrink-0">{initial}</div>
+          {!collapsed && (
             <>
               <div className="flex-1 min-w-0 text-left">
-                <div className="text-xs font-bold truncate" style={{ color: 'var(--t1)' }}>{user?.name ?? 'Staff'}</div>
-                <div className="text-[9px]" style={{ color: 'var(--t3)' }}>{user?.role ?? 'Staff'}</div>
+                <div className="text-xs font-bold text-gray-900 dark:text-gray-100 truncate">{user?.name}</div>
+                <div className="text-[10px] text-gray-400">{user?.role || 'Staff'}</div>
               </div>
-              <svg
-                className="flex-shrink-0 transition-transform"
-                style={{ transform: profileOpen ? 'rotate(180deg)' : 'none', color: 'var(--t3)' }}
-                width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"
-              >
-                <path d="M4 6l4 4 4-4"/>
-              </svg>
+              <svg className={`w-3 h-3 text-gray-400 transition-transform ${profileOpen ? 'rotate-180' : ''}`} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 6l4 4 4-4"/></svg>
             </>
           )}
         </button>

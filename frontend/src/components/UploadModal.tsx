@@ -1,255 +1,255 @@
-'use client';
-// src/components/UploadModal.tsx
 import { useState, useRef, useCallback } from 'react';
-import { CHART_TYPES, ChartType, ColorKey, COLOR_MAP } from '@/types';
-import { parseExcelBuffer, getBestLabelIndex, getBestValueIndex, extractData } from '@/lib/parseSheet';
-import { datasetApi, folderApi } from '@/lib/api';
-import { useAppStore } from '@/store/useAppStore';
-import Button from '@/components/ui/Button';
-import { useToast } from '@/components/ui/Toast';
+import type { ParsedSheet, ChartType, ColorKey, Folder } from '../types';
+import { parseFile, getTypeBadge } from '../utils/fileParser';
+import { CHART_TYPES, COLOR_OPTIONS, COLOR_HEX } from '../utils/chartHelpers';
 
-const COLORS: ColorKey[] = ['red','rose','orange','amber','teal','blue','purple','green'];
-const COL_HEX: Record<ColorKey, string> = {
-  red:'#DC2626',rose:'#F87171',orange:'#F97316',amber:'#D97706',
-  teal:'#14B8A6',blue:'#3B82F6',purple:'#8B5CF6',green:'#22C55E',
-};
+const NAME_KW = ['name', 'agent', 'investor', 'branch', 'employee', 'client', 'person', 'member'];
 
-interface Props { open: boolean; onClose: () => void; }
+interface UploadModalProps {
+  folders: Folder[];
+  onClose: () => void;
+  onGenerate: (payload: object) => Promise<void>;
+  onNewFolder: (name: string) => Promise<Folder>;
+}
 
-export default function UploadModal({ open, onClose }: Props) {
-  const { addDataset, addFolder, folders } = useAppStore();
-  const fileRef = useRef<HTMLInputElement>(null);
-
-  const [step, setStep] = useState<'drop' | 'config'>('drop');
+export default function UploadModal({ folders, onClose, onGenerate, onNewFolder }: UploadModalProps) {
+  const [step, setStep] = useState<'drop' | 'cfg'>('drop');
   const [dragging, setDragging] = useState(false);
-  const [parsed, setParsed] = useState<ReturnType<typeof parseExcelBuffer> | null>(null);
+  const [sheet, setSheet] = useState<ParsedSheet | null>(null);
   const [labelIdx, setLabelIdx] = useState(0);
   const [val1Idx, setVal1Idx] = useState(0);
-  const [val2Idx, setVal2Idx] = useState(-1);
+  const [val2Idx, setVal2Idx] = useState<number | ''>('');
   const [chartType, setChartType] = useState<ChartType>('bar');
   const [color, setColor] = useState<ColorKey>('red');
   const [dsName, setDsName] = useState('');
-  const [folderId, setFolderId] = useState('');
-  const [newFolderName, setNewFolderName] = useState('');
-  const [showNewFolder, setShowNewFolder] = useState(false);
+  const [folderId, setFolderId] = useState<number | ''>('');
   const [error, setError] = useState('');
-  const [saving, setSaving] = useState(false);
-  const toast = useToast();
+  const [loading, setLoading] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
 
-  function reset() {
-    setStep('drop');
-    setParsed(null);
-    setLabelIdx(0); setVal1Idx(0); setVal2Idx(-1);
-    setChartType('bar'); setColor('red');
-    setDsName(''); setFolderId(''); setNewFolderName('');
-    setShowNewFolder(false); setError('');
-    if (fileRef.current) fileRef.current.value = '';
-  }
-
-  function handleClose() { reset(); onClose(); }
-
-  const processFile = useCallback((file: File) => {
-    const ext = file.name.split('.').pop()?.toLowerCase();
-    if (!ext || !['xlsx','xls','csv'].includes(ext)) { setError('Use .xlsx, .xls, or .csv'); return; }
-    const reader = new FileReader();
-    reader.onload = (e) => {
-      try {
-        const buf = e.target!.result as ArrayBuffer;
-        const p = parseExcelBuffer(buf, file.name);
-        setParsed(p);
-        const li = getBestLabelIndex(p.headers, p.types);
-        const v1 = getBestValueIndex(p.types, li);
-        const v2 = getBestValueIndex(p.types, v1);
-        setLabelIdx(li); setVal1Idx(v1 >= 0 ? v1 : 0); setVal2Idx(v2 >= 0 ? v2 : -1);
-        setDsName(p.fileTitle || file.name.replace(/\.[^.]+$/, '').replace(/[_-]/g, ' '));
-        setStep('config');
-      } catch (err) {
-        setError((err as Error).message || 'Could not read file');
-      }
-    };
-    reader.readAsArrayBuffer(file);
-  }, []);
-
-  async function createFolder() {
-    if (!newFolderName.trim()) return;
-    const f = await folderApi.create(newFolderName.trim());
-    addFolder(f);
-    setFolderId(f.id);
-    setNewFolderName('');
-    setShowNewFolder(false);
-  }
-
-  async function handleGenerate() {
-    if (!parsed) return;
-    setError('');
-    const { labels, values1, values2 } = extractData(parsed.dataRows, labelIdx, val1Idx, val2Idx);
-    if (!labels.length) { setError('No valid data found. Check your column selections.'); return; }
-    setSaving(true);
+  const processFile = async (file: File) => {
     try {
-      const ds = await datasetApi.create({
-        name: dsName || parsed.filename,
-        filename: parsed.filename,
-        fileTitle: parsed.fileTitle,
-        chartType, color,
-        col1: parsed.headers[val1Idx],
-        col2: val2Idx >= 0 ? parsed.headers[val2Idx] : '',
-        rowCount: labels.length,
-        labels, values1,
-        values2: val2Idx >= 0 ? values2 : [],
-        top10: false,
-        folderId: folderId || null,
-      });
-      addDataset(ds);
-      toast(`"${dsName || parsed!.filename}" added — ${labels.length} rows.`, 'success');
-      handleClose();
-    } catch (err) {
-      const msg = (err as Error).message || 'Failed to save dataset';
-      setError(msg);
-      toast(msg, 'error');
-    } finally {
-      setSaving(false);
-    }
-  }
+      const parsed = await parseFile(file);
+      setSheet(parsed);
+      setDsName(parsed.title || file.name.replace(/\.[^.]+$/, '').replace(/[_-]/g, ' '));
 
-  if (!open) return null;
+      const li = parsed.headers.findIndex((h, i) =>
+        NAME_KW.some(k => h.toLowerCase().includes(k)) && (parsed.types[i] === 'txt' || parsed.types[i] === 'cat')
+      );
+      const fallbackL = parsed.types.findIndex(t => t === 'txt' || t === 'date' || t === 'cat');
+      const n1 = parsed.types.findIndex(t => t === 'num' || t === 'pct');
+      const n2 = parsed.types.findIndex((t, i) => (t === 'num' || t === 'pct') && i !== n1);
+
+      setLabelIdx(li >= 0 ? li : fallbackL >= 0 ? fallbackL : 0);
+      setVal1Idx(n1 >= 0 ? n1 : 0);
+      setVal2Idx(n2 >= 0 ? n2 : '');
+      setFolderId(folders[0]?.id ?? '');
+      setStep('cfg');
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : 'Failed to parse file');
+    }
+  };
+
+  const handleDrop = useCallback((e: React.DragEvent) => {
+    e.preventDefault(); setDragging(false);
+    const f = e.dataTransfer.files[0]; if (f) processFile(f);
+  }, [folders]);
+
+  const handleGenerate = async () => {
+    if (!sheet) return;
+    setError(''); setLoading(true);
+    try {
+      const labels: string[] = [], v1: number[] = [], v2: number[] = [];
+      sheet.dRows.forEach(row => {
+        const lv = row[labelIdx];
+        if (!lv && lv !== 0) return;
+        const n = parseFloat(String(row[val1Idx]).replace(/[₱,$, ]/g, ''));
+        if (isNaN(n)) return;
+        labels.push(String(lv)); v1.push(n);
+        if (val2Idx !== '') {
+          const n2 = parseFloat(String(row[val2Idx]).replace(/[₱,$, ]/g, ''));
+          v2.push(isNaN(n2) ? 0 : n2);
+        }
+      });
+      if (!labels.length) { setError('No valid numeric data found.'); setLoading(false); return; }
+
+      // Build sample values for each column (first 2 non-empty values)
+      const allSamples = sheet.headers.map((_, ci) =>
+        sheet.dRows
+          .map(r => String(r[ci] ?? '').trim())
+          .filter(Boolean)
+          .slice(0, 2)
+      );
+
+      await onGenerate({
+        folder_id: folderId || null,
+        name: dsName || sheet.filename,
+        filename: sheet.filename,
+        file_title: sheet.title,
+        row_count: labels.length,
+        col1: sheet.headers[val1Idx],
+        col2: val2Idx !== '' ? sheet.headers[val2Idx] : '',
+        chart_type: chartType,
+        color,
+        labels,
+        values1: v1,
+        values2: val2Idx !== '' ? v2 : [],
+        // Store ALL column info for the edit modal
+        all_headers: sheet.headers,
+        all_types: sheet.types,
+        all_samples: allSamples,
+      });
+      onClose();
+    } catch {
+      setError('Failed to save dataset.');
+    } finally { setLoading(false); }
+  };
+
+  const addFolder = async () => {
+    const name = prompt('New folder name:')?.trim();
+    if (!name) return;
+    const f = await onNewFolder(name);
+    setFolderId(f.id);
+  };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center" style={{ background: 'rgba(0,0,0,.5)' }} onClick={handleClose}>
-      <div
-        className="rounded-xl border w-full max-w-lg max-h-[88vh] flex flex-col overflow-hidden shadow-2xl"
-        style={{ background: 'var(--bg)', borderColor: 'var(--bdr2)' }}
-        onClick={(e) => e.stopPropagation()}
-      >
+    <div className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4">
+      <div className="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-600 rounded-xl w-full max-w-lg max-h-[88vh] flex flex-col shadow-2xl">
         {/* Header */}
-        <div className="flex items-center justify-between px-5 py-3.5 border-b flex-shrink-0" style={{ borderColor: 'var(--bdr)' }}>
-          <span className="text-sm font-semibold" style={{ color: 'var(--t1)' }}>
-            {step === 'drop' ? 'Upload Dataset' : (parsed?.fileTitle || parsed?.filename || 'Configure Chart')}
+        <div className="flex items-center justify-between px-5 py-3.5 border-b border-gray-200 dark:border-gray-700 flex-shrink-0">
+          <span className="text-sm font-semibold text-gray-900 dark:text-gray-100">
+            {step === 'drop' ? 'Upload Dataset' : (sheet?.title || sheet?.filename || 'Configure Chart')}
           </span>
-          <button onClick={handleClose} className="text-lg leading-none" style={{ color: 'var(--t3)', background: 'none', border: 'none', cursor: 'pointer' }}>×</button>
+          <button onClick={onClose} className="text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 text-xl leading-none">×</button>
         </div>
 
-        <div className="overflow-y-auto p-5 flex-1">
-          {error && <div className="text-xs mb-3 p-2.5 rounded-lg" style={{ background: 'rgba(220,38,38,.08)', color: '#DC2626', border: '1px solid rgba(220,38,38,.2)' }}>{error}</div>}
-
-          {/* ── Step: Drop ── */}
-          {step === 'drop' && (
+        <div className="flex-1 overflow-y-auto p-5">
+          {step === 'drop' ? (
             <>
               <div
-                className="border-2 border-dashed rounded-xl p-8 text-center cursor-pointer transition-all mb-4"
-                style={{ borderColor: dragging ? '#DC2626' : 'var(--bdr2)', background: dragging ? 'rgba(220,38,38,.04)' : 'var(--bg)' }}
-                onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
+                onDragOver={e => { e.preventDefault(); setDragging(true); }}
                 onDragLeave={() => setDragging(false)}
-                onDrop={(e) => { e.preventDefault(); setDragging(false); const f = e.dataTransfer.files[0]; if (f) processFile(f); }}
+                onDrop={handleDrop}
                 onClick={() => fileRef.current?.click()}
+                className={`border-2 border-dashed rounded-lg p-8 text-center cursor-pointer transition-all mb-3
+                  ${dragging ? 'border-red-500 bg-red-50 dark:bg-red-900/10' : 'border-gray-300 dark:border-gray-600 hover:border-red-400 hover:bg-red-50/50 dark:hover:bg-red-900/10'}`}
               >
-                <input ref={fileRef} type="file" accept=".xlsx,.xls,.csv" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) processFile(f); }} />
-                <div className="w-10 h-10 rounded-xl mx-auto mb-3 flex items-center justify-center" style={{ background: 'rgba(220,38,38,.1)' }}>
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#DC2626" strokeWidth="2" strokeLinecap="round"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+                <input ref={fileRef} type="file" accept=".xlsx,.xls,.csv" className="hidden" onChange={e => e.target.files?.[0] && processFile(e.target.files[0])} />
+                <div className="w-10 h-10 bg-red-100 dark:bg-red-900/30 rounded-lg flex items-center justify-center mx-auto mb-3">
+                  <svg className="w-5 h-5 text-red-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
                 </div>
-                <div className="text-sm font-semibold mb-1" style={{ color: 'var(--t1)' }}>Drop file or click to browse</div>
-                <div className="text-xs" style={{ color: 'var(--t3)' }}><b style={{ color: '#DC2626' }}>.xlsx</b> &nbsp; <b style={{ color: '#DC2626' }}>.xls</b> &nbsp; <b style={{ color: '#DC2626' }}>.csv</b></div>
+                <p className="text-sm font-semibold text-gray-800 dark:text-gray-200 mb-1">Drop your file here or click to browse</p>
+                <p className="text-xs text-gray-400"><span className="font-bold text-red-500">.xlsx</span> &nbsp; <span className="font-bold text-red-500">.xls</span> &nbsp; <span className="font-bold text-red-500">.csv</span></p>
               </div>
-              <div className="text-xs p-3 rounded-lg leading-relaxed" style={{ background: 'var(--bg3)', color: 'var(--t3)' }}>
-                <b style={{ color: 'var(--t2)' }}>Format handled automatically:</b><br />
-                Row 1: Title (e.g. "July 2025 Investment Records") → skipped<br />
-                Row 2: Column headers · Row 3+: Data · ₱ and commas stripped
+              <div className="bg-gray-50 dark:bg-gray-700/50 border border-gray-200 dark:border-gray-600 rounded-lg p-3 text-[11px] text-gray-500 dark:text-gray-400 leading-relaxed">
+                <span className="font-semibold text-gray-700 dark:text-gray-300">Your file format is handled automatically:</span><br/>
+                Row 1: Title like "July 2025 Investment Records" → skipped<br/>
+                Row 2: Column headers · Row 3+: Data rows · ₱ symbols stripped
               </div>
             </>
-          )}
-
-          {/* ── Step: Config ── */}
-          {step === 'config' && parsed && (
+          ) : sheet && (
             <>
-              {/* Detection banners */}
-              {parsed.hasTitleRow && (
-                <div className="text-xs mb-3 p-2.5 rounded-lg" style={{ background: 'rgba(16,185,129,.08)', border: '1px solid rgba(16,185,129,.2)', color: '#6EE7B7' }}>
-                  <b>✓ Title row skipped:</b> "{parsed.fileTitle}" — {parsed.dataRows.length} rows loaded
+              {sheet.hasTitle && (
+                <div className="bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-700 rounded-lg px-3 py-2 text-[11px] text-green-700 dark:text-green-400 mb-3">
+                  <span className="font-bold">✓ Title row skipped:</span> "{sheet.title}" — {sheet.dRows.length} rows loaded.
                 </div>
               )}
-              <div className="text-xs mb-4 p-2.5 rounded-lg" style={{ background: 'rgba(59,130,246,.06)', border: '1px solid rgba(59,130,246,.15)', color: '#93C5FD' }}>
-                🔍 <b>{parsed.types.filter(t=>t==='num'||t==='pct').length} numeric</b> · <b>{parsed.types.filter(t=>t==='cat').length} category</b> columns detected
+              <div className="bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-700 rounded-lg px-3 py-2 text-[11px] text-blue-700 dark:text-blue-400 mb-3">
+                🔍 <strong>{sheet.types.filter(t => t === 'num' || t === 'pct').length} numeric</strong> columns · <strong>{sheet.types.filter(t => t === 'cat').length} category</strong> columns detected
+              </div>
+
+              <p className="text-[10px] font-bold uppercase tracking-wider text-gray-500 mb-1.5">Columns detected</p>
+              <div className="overflow-x-auto mb-3">
+                <table className="w-full text-[10px] border-collapse">
+                  <thead><tr className="bg-gray-100 dark:bg-gray-700">
+                    <th className="text-left px-2 py-1.5 font-semibold text-gray-600 dark:text-gray-300 border-b border-gray-200 dark:border-gray-600">Column</th>
+                    <th className="text-left px-2 py-1.5 font-semibold text-gray-600 dark:text-gray-300 border-b border-gray-200 dark:border-gray-600">Type</th>
+                    <th className="text-left px-2 py-1.5 font-semibold text-gray-600 dark:text-gray-300 border-b border-gray-200 dark:border-gray-600">Sample</th>
+                  </tr></thead>
+                  <tbody>
+                    {sheet.headers.map((h, i) => {
+                      const badge = getTypeBadge(sheet.types[i]);
+                      return (
+                        <tr key={i} className="border-b border-gray-100 dark:border-gray-700/50">
+                          <td className="px-2 py-1 font-medium text-gray-800 dark:text-gray-200">{h}</td>
+                          <td className="px-2 py-1"><span className={`px-1.5 py-0.5 rounded text-[9px] font-semibold ${badge.cls}`}>{badge.label}</span></td>
+                          <td className="px-2 py-1 text-gray-400 truncate max-w-[100px]">{String(sheet.dRows.slice(0,2).map(r=>r[i]).filter(Boolean).join(', ')).slice(0,24)}</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
               </div>
 
               {/* Column selectors */}
-              <div className="grid grid-cols-2 gap-3 mb-3">
+              <div className="grid grid-cols-2 gap-3 mb-2">
                 <div>
-                  <label className="block text-[10px] font-bold uppercase tracking-wider mb-1" style={{ color: 'var(--t2)' }}>Label column (X-axis)</label>
-                  <select className="input-base" value={labelIdx} onChange={(e) => setLabelIdx(+e.target.value)}>
-                    {parsed.headers.map((h, i) => <option key={i} value={i}>{h} [{parsed.types[i]}]</option>)}
+                  <label className="text-[10px] font-bold uppercase tracking-wider text-gray-500 mb-1 block">Label column (X-axis)</label>
+                  <select value={labelIdx} onChange={e => setLabelIdx(+e.target.value)} className="w-full text-xs px-2 py-1.5 border border-gray-300 dark:border-gray-600 rounded-md bg-gray-50 dark:bg-gray-700 text-gray-800 dark:text-gray-200 focus:outline-none focus:border-red-500">
+                    {sheet.headers.map((h, i) => <option key={i} value={i}>{h} [{sheet.types[i]}]</option>)}
                   </select>
                 </div>
                 <div>
-                  <label className="block text-[10px] font-bold uppercase tracking-wider mb-1" style={{ color: 'var(--t2)' }}>Value column 1 *</label>
-                  <select className="input-base" value={val1Idx} onChange={(e) => setVal1Idx(+e.target.value)}>
-                    {parsed.headers.map((h, i) => <option key={i} value={i}>{h} [{parsed.types[i]}]</option>)}
+                  <label className="text-[10px] font-bold uppercase tracking-wider text-gray-500 mb-1 block">Value column 1 *</label>
+                  <select value={val1Idx} onChange={e => setVal1Idx(+e.target.value)} className="w-full text-xs px-2 py-1.5 border border-gray-300 dark:border-gray-600 rounded-md bg-gray-50 dark:bg-gray-700 text-gray-800 dark:text-gray-200 focus:outline-none focus:border-red-500">
+                    {sheet.headers.map((h, i) => <option key={i} value={i}>{h} [{sheet.types[i]}]</option>)}
                   </select>
                 </div>
               </div>
-              <div className="mb-4">
-                <label className="block text-[10px] font-bold uppercase tracking-wider mb-1" style={{ color: 'var(--t2)' }}>Value column 2 (optional)</label>
-                <select className="input-base" value={val2Idx} onChange={(e) => setVal2Idx(+e.target.value)}>
-                  <option value={-1}>— None —</option>
-                  {parsed.headers.map((h, i) => <option key={i} value={i}>{h} [{parsed.types[i]}]</option>)}
+              <div className="mb-3">
+                <label className="text-[10px] font-bold uppercase tracking-wider text-gray-500 mb-1 block">Value column 2 (optional)</label>
+                <select value={val2Idx} onChange={e => setVal2Idx(e.target.value === '' ? '' : +e.target.value)} className="w-full text-xs px-2 py-1.5 border border-gray-300 dark:border-gray-600 rounded-md bg-gray-50 dark:bg-gray-700 text-gray-800 dark:text-gray-200 focus:outline-none focus:border-red-500">
+                  <option value="">— None —</option>
+                  {sheet.headers.map((h, i) => <option key={i} value={i}>{h} [{sheet.types[i]}]</option>)}
                 </select>
               </div>
 
               {/* Chart type */}
-              <label className="block text-[10px] font-bold uppercase tracking-wider mb-2" style={{ color: 'var(--t2)' }}>Chart type</label>
-              <div className="grid grid-cols-4 gap-1.5 mb-4">
-                {CHART_TYPES.map(({ type, label, icon }) => (
-                  <button
-                    key={type}
-                    onClick={() => setChartType(type)}
-                    className="rounded-lg p-2 text-center text-[9px] font-bold border transition-all"
-                    style={{ borderColor: chartType === type ? '#DC2626' : 'var(--bdr2)', background: chartType === type ? 'rgba(220,38,38,.08)' : 'var(--bg3)', color: 'var(--t2)', cursor: 'pointer', fontFamily: 'inherit' }}
-                  >
-                    <div className="text-base mb-0.5">{icon}</div>
-                    {label}
+              <label className="text-[10px] font-bold uppercase tracking-wider text-gray-500 mb-1.5 block">Chart type</label>
+              <div className="grid grid-cols-4 gap-1.5 mb-3">
+                {CHART_TYPES.map(ct => (
+                  <button key={ct.t} onClick={() => setChartType(ct.t)}
+                    className={`border rounded-lg py-2 text-center cursor-pointer transition-all
+                      ${chartType === ct.t ? 'border-red-500 bg-red-50 dark:bg-red-900/20' : 'border-gray-200 dark:border-gray-600 hover:border-red-300 bg-gray-50 dark:bg-gray-700'}`}>
+                    <div className="text-base mb-0.5">{ct.i}</div>
+                    <div className="text-[9px] font-semibold text-gray-600 dark:text-gray-300">{ct.n}</div>
                   </button>
                 ))}
               </div>
 
-              {/* Name + folder */}
+              {/* Name + Folder */}
               <div className="grid grid-cols-2 gap-3 mb-3">
                 <div>
-                  <label className="block text-[10px] font-bold uppercase tracking-wider mb-1" style={{ color: 'var(--t2)' }}>Dataset name</label>
-                  <input className="input-base" type="text" value={dsName} onChange={(e) => setDsName(e.target.value)} placeholder="e.g. July 2025" />
+                  <label className="text-[10px] font-bold uppercase tracking-wider text-gray-500 mb-1 block">Dataset name</label>
+                  <input value={dsName} onChange={e => setDsName(e.target.value)} placeholder="e.g. April 2025" className="w-full text-xs px-2 py-1.5 border border-gray-300 dark:border-gray-600 rounded-md bg-gray-50 dark:bg-gray-700 text-gray-800 dark:text-gray-200 focus:outline-none focus:border-red-500" />
                 </div>
                 <div>
-                  <label className="block text-[10px] font-bold uppercase tracking-wider mb-1" style={{ color: 'var(--t2)' }}>Folder</label>
+                  <label className="text-[10px] font-bold uppercase tracking-wider text-gray-500 mb-1 block">Save to folder</label>
                   <div className="flex gap-1.5">
-                    <select className="input-base flex-1" value={folderId} onChange={(e) => setFolderId(e.target.value)}>
-                      <option value="">No folder</option>
-                      {folders.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
+                    <select value={folderId} onChange={e => setFolderId(+e.target.value)} className="flex-1 text-xs px-2 py-1.5 border border-gray-300 dark:border-gray-600 rounded-md bg-gray-50 dark:bg-gray-700 text-gray-800 dark:text-gray-200 focus:outline-none focus:border-red-500">
+                      {folders.map(f => <option key={f.id} value={f.id}>{f.name}</option>)}
                     </select>
-                    <button onClick={() => setShowNewFolder(!showNewFolder)} className="px-2 py-1 rounded-md text-[10px] border flex-shrink-0" style={{ borderColor: 'var(--bdr2)', color: 'var(--t2)', background: 'var(--bg3)', cursor: 'pointer', fontFamily: 'inherit' }}>+</button>
+                    <button onClick={addFolder} className="text-[10px] px-2 py-1.5 border border-gray-300 dark:border-gray-600 rounded-md bg-gray-50 dark:bg-gray-700 text-gray-500 hover:text-gray-900 dark:hover:text-gray-100 whitespace-nowrap">+ New</button>
                   </div>
-                  {showNewFolder && (
-                    <div className="flex gap-1 mt-1.5">
-                      <input className="input-base flex-1 text-xs" placeholder="Folder name" value={newFolderName} onChange={(e) => setNewFolderName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && createFolder()} />
-                      <button onClick={createFolder} className="px-2 py-1 rounded-md text-[10px] flex-shrink-0" style={{ background: '#DC2626', color: '#fff', border: 'none', cursor: 'pointer', fontFamily: 'inherit' }}>Save</button>
-                    </div>
-                  )}
                 </div>
               </div>
 
               {/* Color */}
-              <label className="block text-[10px] font-bold uppercase tracking-wider mb-2" style={{ color: 'var(--t2)' }}>Color</label>
-              <div className="flex gap-1.5 flex-wrap mb-5">
-                {COLORS.map((c) => (
-                  <button
-                    key={c}
-                    onClick={() => setColor(c)}
-                    className="w-5 h-5 rounded-full border-2 transition-all"
-                    style={{ background: COL_HEX[c], borderColor: color === c ? 'var(--t1)' : 'transparent', cursor: 'pointer' }}
-                  />
+              <label className="text-[10px] font-bold uppercase tracking-wider text-gray-500 mb-1.5 block">Color</label>
+              <div className="flex gap-2 mb-4">
+                {COLOR_OPTIONS.map(c => (
+                  <button key={c} onClick={() => setColor(c)}
+                    className={`w-5 h-5 rounded-full border-2 transition-all ${color === c ? 'border-gray-800 dark:border-white scale-110' : 'border-transparent'}`}
+                    style={{ background: COLOR_HEX[c] }} />
                 ))}
               </div>
 
-              {/* Actions */}
+              {error && <p className="text-red-500 text-xs mb-2">{error}</p>}
               <div className="flex gap-2">
-                <Button variant="primary" size="md" className="flex-1" onClick={handleGenerate} loading={saving}>Generate chart</Button>
-                <Button variant="secondary" size="md" onClick={reset}>Reset</Button>
+                <button onClick={handleGenerate} disabled={loading} className="flex-1 py-2.5 bg-red-600 hover:bg-red-700 disabled:opacity-50 text-white text-sm font-semibold rounded-lg transition-colors">
+                  {loading ? 'Generating…' : 'Generate chart'}
+                </button>
+                <button onClick={() => { setStep('drop'); setSheet(null); setError(''); }} className="px-4 py-2.5 border border-gray-300 dark:border-gray-600 text-gray-600 dark:text-gray-300 text-sm rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors">Reset</button>
               </div>
             </>
           )}
