@@ -12,7 +12,7 @@ Upload Excel or CSV files, auto-detect columns, generate interactive charts, org
 ```
 DataVault/
 │
-├── package.json                         ← Root workspace (runs both servers together)
+├── package.json                         ← Root workspace
 ├── start.sh                             ← Quick-start script
 ├── .gitignore
 ├── README.md
@@ -20,22 +20,28 @@ DataVault/
 ├── frontend/                            ← React 18 + Vite + TypeScript (port 5173)
 │   ├── .env
 │   ├── index.html                       ← Entry point (favicon = logo.png)
+│   ├── public/
+│   │   └── logo.png                     ← PRU Life UK logo
 │   └── src/
 │       ├── main.tsx
 │       ├── App.tsx
+│       ├── index.css
 │       ├── context/                     ← AuthContext, ThemeContext
-│       ├── pages/                       ← AppLayout, Dashboard, MyCharts, Reports, Trash, Profile, AuthPage
-│       ├── components/                  ← Sidebar, ChartCard, UploadModal, FolderDropdown, Toast
+│       ├── pages/                       ← AppLayout, Dashboard, MyCharts,
+│       │                                   Reports, Trash, Profile, AuthPage
+│       ├── components/                  ← Sidebar, ChartCard, UploadModal,
+│       │                                   FolderDropdown, Toast
 │       ├── hooks/                       ← useDatasets, useToast
 │       ├── utils/                       ← api.ts, chartHelpers.ts, fileParser.ts
-│       └── types/                       ← index.ts (Dataset, Folder, User, ChartType)
+│       └── types/                       ← index.ts
 │
 └── backend/                             ← Express 4 + TypeScript (port 5000)
     ├── .env
     └── src/
         ├── index.ts
         ├── routes/                      ← auth.ts, datasets.ts, folders.ts
-        ├── controllers/                 ← authController, datasetController, folderController
+        ├── controllers/                 ← authController, datasetController,
+        │                                   folderController
         ├── middleware/                  ← auth.ts (JWT), errorHandler.ts
         ├── db/                          ← pool.ts, migrate.ts, seed.ts
         └── types/                       ← index.ts
@@ -257,7 +263,7 @@ Open your browser at **http://localhost:5173**
 | row_count | INTEGER | |
 | col1 | VARCHAR | Value column 1 name |
 | col2 | VARCHAR | Value column 2 name |
-| chart_type | VARCHAR | bar, line, pie, etc. |
+| chart_type | VARCHAR | bar, line, pie, doughnut, etc. |
 | color | VARCHAR | red, blue, teal, etc. |
 | top10 | BOOLEAN | Show top 10 only |
 | labels | JSONB | Label array |
@@ -288,6 +294,12 @@ Open your browser at **http://localhost:5173**
 
 **node_modules missing / module not found errors**
 - Run `npm install` inside both `backend/` and `frontend/` folders
+- Never use `\npm` — always just `npm` (no backslash)
+
+**Page goes directly to dashboard without login**
+- Your JWT token from a previous session is still saved in the browser
+- The system validates the token on startup — if expired it will log you out automatically
+- To force logout: open DevTools → Application → Local Storage → delete `dv_token` and `dv_user`
 
 ---
 
@@ -308,7 +320,7 @@ Open your browser at **http://localhost:5173**
 | Frontend | React 18, TypeScript, Vite, Tailwind CSS |
 | Charts | Chart.js 4, react-chartjs-2 |
 | HTTP Client | Axios |
-| File Parsing | SheetJS (xlsx) — client-side |
+| File Parsing | SheetJS (xlsx) — client-side only |
 | Backend | Node.js, Express 4, TypeScript |
 | Database | PostgreSQL 14+ |
 | Auth | JWT (jsonwebtoken), bcryptjs |
