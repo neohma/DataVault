@@ -13,7 +13,8 @@ html, body, #root {
 }
 
 body {
-  background: #ffffff;
+  /* Natural mode: 90% brightness — not pure white, easier on the eyes */
+  background: #E8E8E8;
   color: #111827;
 }
 
@@ -22,6 +23,7 @@ body.dark {
   color: #F1F5F9;
 }
 
+/* All white panels stay white — only the page bg is dimmed */
 /* Scrollbar styling */
 ::-webkit-scrollbar { width: 4px; height: 4px; }
 ::-webkit-scrollbar-track { background: transparent; }

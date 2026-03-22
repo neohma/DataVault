@@ -20,17 +20,33 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     const savedToken = localStorage.getItem('dv_token');
-    const savedUser = localStorage.getItem('dv_user');
+    const savedUser  = localStorage.getItem('dv_user');
+
     if (savedToken && savedUser) {
       try {
-        setToken(savedToken);
-        setUser(JSON.parse(savedUser));
+        const parsedUser = JSON.parse(savedUser) as User;
+        // Validate the token is still valid by hitting the profile endpoint
+        api.get('/auth/profile', {
+          headers: { Authorization: `Bearer ${savedToken}` }
+        }).then(() => {
+          // Token is valid — restore session
+          setToken(savedToken);
+          setUser(parsedUser);
+        }).catch(() => {
+          // Token expired or invalid — clear and force re-login
+          localStorage.removeItem('dv_token');
+          localStorage.removeItem('dv_user');
+        }).finally(() => {
+          setIsLoading(false);
+        });
       } catch {
         localStorage.removeItem('dv_token');
         localStorage.removeItem('dv_user');
+        setIsLoading(false);
       }
+    } else {
+      setIsLoading(false);
     }
-    setIsLoading(false);
   }, []);
 
   const login = useCallback((t: string, u: User) => {

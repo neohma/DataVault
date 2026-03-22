@@ -37,12 +37,14 @@ export default function MyCharts({
     setSelFolderId(null);
     setHighlightId(jumpToId);
     if (highlightTimer.current) clearTimeout(highlightTimer.current);
+    // Clear highlight after 2.5s — and NEVER re-trigger from dataset changes
     highlightTimer.current = setTimeout(() => setHighlightId(null), 2500);
     setTimeout(() => {
       document.getElementById(`chart-${jumpToId}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
     }, 150);
     return () => { if (highlightTimer.current) clearTimeout(highlightTimer.current); };
-  }, [jumpToId, datasets]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [jumpToId]); // ← ONLY jumpToId, not datasets — prevents re-highlight on chart type change
 
   const filtered = selFolderId === null ? datasets : datasets.filter(d => d.folder_id === selFolderId);
   const selFolder = folders.find(f => f.id === selFolderId);
@@ -274,7 +276,18 @@ export default function MyCharts({
               id={`chart-${d.id}`}
               className={`rounded-xl transition-all duration-500 ${highlightId === d.id ? 'ring-4 ring-red-500 ring-offset-2 dark:ring-offset-gray-900 shadow-lg shadow-red-500/20' : ''}`}
             >
-              <ChartCard dataset={d} folders={folders} onDelete={onDelete} onUpdate={onUpdate} onExportPDF={onExportPDF} />
+              <ChartCard
+                dataset={d} folders={folders} onDelete={onDelete}
+                onUpdate={(id, patch) => {
+                  // Clear highlight immediately when user interacts with any card
+                  if (highlightId !== null) {
+                    setHighlightId(null);
+                    if (highlightTimer.current) clearTimeout(highlightTimer.current);
+                  }
+                  onUpdate(id, patch);
+                }}
+                onExportPDF={onExportPDF}
+              />
             </div>
           ))}
         </div>
