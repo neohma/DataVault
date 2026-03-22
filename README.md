@@ -1,92 +1,61 @@
 # DataVault — PRU Life UK
 
-A full-stack data visualization dashboard built with the **PERN Stack** (PostgreSQL · Express · React · Node.js) and **TypeScript** throughout.
+A full-stack internal data visualization dashboard built for PRU Life UK.
+Upload Excel or CSV files, auto-detect columns, generate interactive charts, organize by folders, and export reports.
+
+**Stack:** PostgreSQL · Express · React · Node.js · TypeScript (PERN)
 
 ---
 
-## 📁 Project Structure
+## Project Structure
 
 ```
-datavault/
-├── backend/                  # Express + TypeScript API
-│   ├── src/
-│   │   ├── controllers/      # Route handler logic
-│   │   │   ├── authController.ts
-│   │   │   ├── datasetController.ts
-│   │   │   └── folderController.ts
-│   │   ├── db/
-│   │   │   ├── pool.ts       # PostgreSQL connection pool
-│   │   │   ├── migrate.ts    # Create all DB tables
-│   │   │   └── seed.ts       # Insert default user
-│   │   ├── middleware/
-│   │   │   ├── auth.ts       # JWT verification
-│   │   │   └── errorHandler.ts
-│   │   ├── routes/
-│   │   │   ├── auth.ts
-│   │   │   ├── datasets.ts
-│   │   │   └── folders.ts
-│   │   ├── types/
-│   │   │   └── index.ts      # Shared TypeScript interfaces
-│   │   └── index.ts          # Express app entry point
-│   ├── .env.example
-│   ├── package.json
-│   └── tsconfig.json
+DataVault/
 │
-└── frontend/                 # React + Vite + TypeScript
-    ├── src/
-    │   ├── components/
-    │   │   ├── ChartCard.tsx  # Reusable chart card (all 8 chart types)
-    │   │   ├── Sidebar.tsx    # Navigation sidebar
-    │   │   ├── Toast.tsx      # Notification toast
-    │   │   └── UploadModal.tsx# File upload + chart config modal
-    │   ├── context/
-    │   │   ├── AuthContext.tsx # JWT auth state
-    │   │   └── ThemeContext.tsx# Dark/light mode
-    │   ├── hooks/
-    │   │   ├── useDatasets.ts  # All dataset CRUD operations
-    │   │   └── useToast.ts
-    │   ├── pages/
-    │   │   ├── AppLayout.tsx   # Main app shell
-    │   │   ├── AuthPage.tsx    # Sign in + forgot password
-    │   │   ├── Dashboard.tsx   # KPI cards + latest chart
-    │   │   ├── MyCharts.tsx    # All charts with folder tabs
-    │   │   ├── ProfileSettings.tsx
-    │   │   ├── Reports.tsx     # Dataset log + CSV export
-    │   │   └── Trash.tsx       # 30-day soft delete bin
-    │   ├── types/
-    │   │   └── index.ts
-    │   ├── utils/
-    │   │   ├── api.ts          # Axios client with JWT interceptor
-    │   │   ├── chartHelpers.ts # Chart.js config builders
-    │   │   └── fileParser.ts   # XLSX/CSV parser + column detection
-    │   ├── App.tsx
-    │   ├── main.tsx
-    │   └── index.css
-    ├── .env.example
-    ├── index.html
-    ├── package.json
-    ├── tailwind.config.js
-    ├── tsconfig.json
-    └── vite.config.ts
+├── package.json                         ← Root workspace (runs both servers together)
+├── start.sh                             ← Quick-start script
+├── .gitignore
+├── README.md
+│
+├── frontend/                            ← React 18 + Vite + TypeScript (port 5173)
+│   ├── .env
+│   ├── index.html                       ← Entry point (favicon = logo.png)
+│   └── src/
+│       ├── main.tsx
+│       ├── App.tsx
+│       ├── context/                     ← AuthContext, ThemeContext
+│       ├── pages/                       ← AppLayout, Dashboard, MyCharts, Reports, Trash, Profile, AuthPage
+│       ├── components/                  ← Sidebar, ChartCard, UploadModal, FolderDropdown, Toast
+│       ├── hooks/                       ← useDatasets, useToast
+│       ├── utils/                       ← api.ts, chartHelpers.ts, fileParser.ts
+│       └── types/                       ← index.ts (Dataset, Folder, User, ChartType)
+│
+└── backend/                             ← Express 4 + TypeScript (port 5000)
+    ├── .env
+    └── src/
+        ├── index.ts
+        ├── routes/                      ← auth.ts, datasets.ts, folders.ts
+        ├── controllers/                 ← authController, datasetController, folderController
+        ├── middleware/                  ← auth.ts (JWT), errorHandler.ts
+        ├── db/                          ← pool.ts, migrate.ts, seed.ts
+        └── types/                       ← index.ts
 ```
 
 ---
 
-## 🛠️ Prerequisites
-
-Make sure these are installed on your laptop:
+## Prerequisites
 
 | Tool | Version | Download |
-|------|---------|----------|
+|---|---|---|
 | Node.js | v18+ | https://nodejs.org |
 | npm | v9+ | comes with Node |
 | PostgreSQL | v14+ | https://www.postgresql.org/download |
 
 ---
 
-## 🚀 Setup Guide (Step by Step)
+## Setup Guide
 
-### Step 1 — Create the PostgreSQL Database
+### 1 — Create the PostgreSQL database
 
 Open **pgAdmin** or **psql** and run:
 
@@ -96,14 +65,14 @@ CREATE DATABASE datavault;
 
 ---
 
-### Step 2 — Configure the Backend
+### 2 — Configure the backend
 
 ```bash
 cd backend
 cp .env.example .env
 ```
 
-Open `backend/.env` and fill in your PostgreSQL credentials:
+Open `backend/.env` and fill in your credentials:
 
 ```env
 PORT=5000
@@ -113,7 +82,7 @@ DB_HOST=localhost
 DB_PORT=5432
 DB_NAME=datavault
 DB_USER=postgres
-DB_PASSWORD=your_actual_password_here
+DB_PASSWORD=your_password_here
 
 JWT_SECRET=change_this_to_a_long_random_string
 JWT_EXPIRES_IN=7d
@@ -123,66 +92,58 @@ CLIENT_URL=http://localhost:5173
 
 ---
 
-### Step 3 — Install Backend Dependencies
-
-```bash
-cd backend
-npm install
-```
-
----
-
-### Step 4 — Run Database Migrations & Seed
-
-```bash
-# Creates tables: users, folders, datasets
-npm run db:migrate
-
-# Seeds default user: staff@prulifeuk.com / staff123
-npm run db:seed
-```
-
----
-
-### Step 5 — Start the Backend
-
-```bash
-npm run dev
-```
-
-You should see:
-```
-🚀 DataVault backend running on http://localhost:5000
-✅ Connected to PostgreSQL
-```
-
----
-
-### Step 6 — Configure the Frontend
-
-Open a **new terminal**:
+### 3 — Configure the frontend
 
 ```bash
 cd frontend
 cp .env.example .env
 ```
 
-The default `VITE_API_URL=http://localhost:5000/api` should work as-is.
+The default value works as-is:
+
+```env
+VITE_API_URL=http://localhost:5000/api
+```
 
 ---
 
-### Step 7 — Install Frontend Dependencies
+### 4 — Install dependencies
 
 ```bash
-cd frontend
+# Backend
+cd backend
+npm install
+
+# Frontend
+cd ../frontend
 npm install
 ```
 
 ---
 
-### Step 8 — Start the Frontend
+### 5 — Run database migrations and seed
 
 ```bash
+cd backend
+npm run db:migrate    # Creates tables: users, folders, datasets
+npm run db:seed       # Inserts default user
+```
+
+---
+
+### 6 — Start the servers
+
+Open **two terminals**:
+
+```bash
+# Terminal 1 — Backend
+cd backend
+npm run dev
+```
+
+```bash
+# Terminal 2 — Frontend
+cd frontend
 npm run dev
 ```
 
@@ -190,116 +151,167 @@ Open your browser at **http://localhost:5173**
 
 ---
 
-## 🔑 Default Login
+## Default Login
 
 | Field | Value |
-|-------|-------|
+|---|---|
 | Email | `staff@prulifeuk.com` |
 | Password | `staff123` |
 
 ---
 
-## 📊 Supported File Formats
+## Features
 
-| Format | Extension |
-|--------|-----------|
-| Excel  | `.xlsx`, `.xls` |
-| CSV    | `.csv` |
+- **Upload datasets** — drag and drop `.xlsx`, `.xls`, or `.csv` files
+- **Auto column detection** — numeric, percent, text, date, and category types
+- **8 chart types** — Bar, Line, Pie, Doughnut, Radar, Polar Area, Scatter, Bubble
+- **Folder organization** — create folders and organize charts
+- **Top 10 toggle** — show only the top 10 values per chart
+- **Edit datasets** — change chart type, color, columns, and folder
+- **Soft delete + trash bin** — deleted datasets recoverable within 30 days
+- **Export** — PDF report (chart + data table), PNG, and JPEG
+- **Dark / Natural mode** — persistent theme toggle
+- **Profile settings** — update name, role, email, and password
+
+---
+
+## Supported File Formats
+
+| Format | Extensions |
+|---|---|
+| Excel | `.xlsx`, `.xls` |
+| CSV | `.csv` |
 
 **Auto-detection features:**
-- Skips title row if Row 1 looks like a title (e.g. "July 2025 Investment Records")
-- Detects column types: Numeric, Percent, Text, Date, Category
-- Auto-selects label column from columns containing: `name`, `agent`, `investor`, `branch`, etc.
-- Strips ₱, $, commas from numeric values automatically
+- Skips title row if Row 1 looks like a title (e.g. `"July 2025 Investment Records"`)
+- Strips `₱`, `$`, and commas from numeric columns automatically
+- Auto-selects label column from headers containing: `name`, `agent`, `investor`, `branch`, `employee`, `client`
 
 ---
 
-## 🎨 Chart Types
+## API Endpoints
 
-| Type | Best For |
-|------|----------|
-| Bar | Comparisons |
-| Line | Trends over time |
-| Pie | Share/proportion |
-| Doughnut | Breakdown with total |
-| Radar | Multi-axis comparison |
-| Polar Area | Area-based proportions |
-| Scatter | Correlation |
-| Bubble | 3-variable data |
+### Auth — `/api/auth`
+
+| Method | Endpoint | Description |
+|---|---|---|
+| POST | `/signin` | Sign in with email + password |
+| GET | `/profile` | Get current user profile |
+| PUT | `/profile` | Update name, role, email, password |
+| POST | `/forgot-password` | Generate reset code |
+| POST | `/reset-password` | Reset password with code |
+
+### Datasets — `/api/datasets`
+
+| Method | Endpoint | Description |
+|---|---|---|
+| GET | `/` | List all active datasets |
+| POST | `/` | Create new dataset |
+| PATCH | `/:id` | Update chart type, color, folder, name |
+| DELETE | `/:id` | Soft delete → moves to trash |
+| GET | `/trash` | List trashed datasets |
+| POST | `/trash/:id/restore` | Restore from trash |
+| DELETE | `/trash/:id` | Permanently delete |
+| DELETE | `/trash` | Empty entire trash |
+
+### Folders — `/api/folders`
+
+| Method | Endpoint | Description |
+|---|---|---|
+| GET | `/` | List all folders |
+| POST | `/` | Create new folder |
+| DELETE | `/:id` | Delete folder |
 
 ---
 
-## 🌐 API Endpoints
+## Database Tables
 
-### Auth
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| POST | `/api/auth/signin` | Sign in |
-| POST | `/api/auth/forgot-password` | Send reset code |
-| POST | `/api/auth/reset-password` | Reset password |
-| GET  | `/api/auth/profile` | Get current user |
-| PUT  | `/api/auth/profile` | Update profile |
+### `users`
+| Column | Type | Notes |
+|---|---|---|
+| id | SERIAL PK | |
+| name | VARCHAR | |
+| role | VARCHAR | Default: `'Staff'` |
+| email | VARCHAR | Unique |
+| password | VARCHAR | bcrypt hashed |
+| created_at | TIMESTAMPTZ | |
+| updated_at | TIMESTAMPTZ | |
 
-### Datasets
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| GET    | `/api/datasets` | List all (active) |
-| POST   | `/api/datasets` | Create new |
-| PATCH  | `/api/datasets/:id` | Update chart type, color, folder |
-| DELETE | `/api/datasets/:id` | Soft delete → trash |
-| GET    | `/api/datasets/trash` | List trash |
-| POST   | `/api/datasets/trash/:id/restore` | Restore |
-| DELETE | `/api/datasets/trash/:id` | Permanent delete |
-| DELETE | `/api/datasets/trash` | Empty trash |
+### `folders`
+| Column | Type | Notes |
+|---|---|---|
+| id | SERIAL PK | |
+| user_id | INTEGER FK | References `users` |
+| name | VARCHAR | |
+| created_at | TIMESTAMPTZ | |
 
-### Folders
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| GET    | `/api/folders` | List folders |
-| POST   | `/api/folders` | Create folder |
-| DELETE | `/api/folders/:id` | Delete folder |
+### `datasets`
+| Column | Type | Notes |
+|---|---|---|
+| id | SERIAL PK | |
+| user_id | INTEGER FK | References `users` |
+| folder_id | INTEGER FK | References `folders` (nullable) |
+| name | VARCHAR | Display name |
+| filename | VARCHAR | Original file name |
+| file_title | VARCHAR | Detected title row |
+| row_count | INTEGER | |
+| col1 | VARCHAR | Value column 1 name |
+| col2 | VARCHAR | Value column 2 name |
+| chart_type | VARCHAR | bar, line, pie, etc. |
+| color | VARCHAR | red, blue, teal, etc. |
+| top10 | BOOLEAN | Show top 10 only |
+| labels | JSONB | Label array |
+| values1 | JSONB | Value 1 array |
+| values2 | JSONB | Value 2 array |
+| all_headers | JSONB | All original column names |
+| all_types | JSONB | Detected column types |
+| all_samples | JSONB | Sample values per column |
+| is_deleted | BOOLEAN | Soft delete flag |
+| deleted_at | TIMESTAMPTZ | When moved to trash |
+| uploaded_at | TIMESTAMPTZ | |
+| created_at | TIMESTAMPTZ | |
 
 ---
 
-## 🔧 Common Issues
+## Common Issues
 
 **PostgreSQL connection refused**
-- Make sure PostgreSQL service is running
+- Make sure PostgreSQL is running
 - Check `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD` in `backend/.env`
 
 **"relation does not exist" error**
-- Run `npm run db:migrate` first
+- Run `npm run db:migrate` first before starting the server
 
 **Frontend can't reach backend**
 - Make sure backend is running on port 5000
 - Check `VITE_API_URL` in `frontend/.env`
-- The Vite proxy in `vite.config.ts` forwards `/api` → `http://localhost:5000`
 
-**TypeScript errors**
-- Run `npm install` again in the failing folder
-- Make sure Node.js v18+ is installed: `node --version`
+**node_modules missing / module not found errors**
+- Run `npm install` inside both `backend/` and `frontend/` folders
 
 ---
 
-## 🏗️ Tech Stack
+## Security Notes
+
+- Passwords are hashed with **bcrypt** (10 rounds)
+- JWT tokens expire in **7 days**
+- All dataset and folder routes require a valid JWT token
+- `JWT_SECRET` must be changed before any production deployment
+- File contents are parsed **client-side only** — raw files are never uploaded to the server
+
+---
+
+## Tech Stack
 
 | Layer | Technology |
-|-------|-----------|
+|---|---|
 | Frontend | React 18, TypeScript, Vite, Tailwind CSS |
 | Charts | Chart.js 4, react-chartjs-2 |
 | HTTP Client | Axios |
-| File Parsing | SheetJS (xlsx) |
+| File Parsing | SheetJS (xlsx) — client-side |
 | Backend | Node.js, Express 4, TypeScript |
 | Database | PostgreSQL 14+ |
 | Auth | JWT (jsonwebtoken), bcryptjs |
-| ORM | Raw SQL via `pg` pool |
+| DB Client | Raw SQL via `pg` connection pool |
 
 ---
-
-## 🔒 Security Notes
-
-- Passwords are hashed with bcrypt (10 rounds)
-- JWT tokens expire in 7 days
-- All dataset routes require a valid JWT token
-- `JWT_SECRET` must be changed before any production use
-
